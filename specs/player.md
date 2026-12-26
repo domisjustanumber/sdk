@@ -1,6 +1,6 @@
 # The player and the video decoder of the SDK
 
-Status: **approved by the owner on 2026-12-25.** The change of the server and the decoder to Rust [D 2026-12-26] (1, 3, 4.1, 4.8, 11 to 14) waits for approval. This document is normative.
+Status: **approved by the owner on 2026-12-25.** The change of the server and the decoder to Rust [D 2026-12-26] (1, 3, 4.1, 4.8, 11 to 14) was approved on 2026-12-26. This document is normative.
 The failing tests come first, then the code.
 
 ## 1. What this spec gives
@@ -613,7 +613,7 @@ What the switch needs in each app:
 - Lockstep while the user drags (PLY-7) was never measured. In the study, each tile went alone to the newest target. With 12 files the drag can show fewer pictures.
 - Playback and recording at the same time share one processor. This spec does not limit it. The app decides.
 - The FFmpeg inside the package holds x264, which is GPL. The SDK is AGPL, so this fits. The licence texts of FFmpeg and of the Rust libraries are open work.
-- An app that installs the SDK from its source needs the Rust tools of 3.7. So the apps need finished wheels before the switch. Where they are published is open.
+- An app that installs the SDK from its source needs the Rust tools of 3.7. So the apps need finished wheels before the switch. Proposed: PyPI for releases, and GitHub Releases of the fork until then. The owners of `freemocap/sdk` must agree [NV].
 - The trial in Rust ran on Windows only. Wheels for Linux and macOS are not tried yet [NV].
 - SkellyCam, SkellySync and FreeMoCap can hold two more copies of FFmpeg: that of OpenCV, and that of PyAV until the switch is complete. In the trial on Windows, all three worked in one program.
 - Numbers that the tests still give: the file counts for Firefox (section 10), and the memory limits of MED-15 and SRV-12.
