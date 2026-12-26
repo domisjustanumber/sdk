@@ -1,0 +1,27 @@
+[project]
+name = "freemocap-sdk-media"
+version = "0.1.0.dev0"
+description = "The FreeMoCap decoder for finished video files and recordings"
+requires-python = ">=3.12"
+license = "AGPL-3.0-or-later"
+dependencies = ["av==19.0.2", "numpy==2.5.5"]
+
+[dependency-groups]
+dev = ["opencv-contrib-python==5.1.0.95", "psutil==7.2.2", "pytest==9.2.0"]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["freemocap_sdk"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["bench: speed and memory; run by hand on a quiet computer with `pytest -m bench -s`"]
+addopts = "-m 'not bench'"
+
+# The golden recordings of the format. tests/conftest.py reads them at this commit.
+[tool.skellyspecs]
+repository = "https://github.com/domisjustanumber/skellyspecs"
+commit = "d9e3d294d47f51f3582c235c46310c48ec736bc1"
