@@ -1,6 +1,6 @@
 # The app server: which hosts it answers, and its folder of UI files
 
-Status: **approved by the owner on 2026-12-25 as rule SRV-17 of the player spec.** On 2026-12-26 the player moved to its own repository, SkellyPlayer.
+Status: **approved by the owner on 2026-12-25 as rule SRV-17 of the player spec.** On 2026-12-26 the player moved to its own repository, SkellyMedia.
 These two rules are about `create_app` of `freemocap_sdk.server`, so they stay here. The failing tests exist (`packages/server/tests/test_app.py`). The code does not.
 
 - **APP-1** `create_app` gets `allowed_hosts`. A request with another host name gets 400, and a WebSocket with another host name is refused.
