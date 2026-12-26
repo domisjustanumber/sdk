@@ -161,7 +161,7 @@ def test_successful_commit_wins_late_cancel_but_publication_failure_does_not():
 
 def test_http_inspection_and_cancel_never_schedule_execution():
     registry=PipelineRegistry();run=registry.add(PipelineRun(graph()))
-    with TestClient(create_app(title="pipeline",routers=[pipeline_router(registry,prefix="/tasks")])) as client:
+    with TestClient(create_app(title="pipeline",routers=[pipeline_router(registry,prefix="/tasks")]), base_url="http://localhost") as client:
         assert client.get("/tasks").json()["tasks"][0]["run_id"]==run.run_id
         assert client.get("/tasks/missing").status_code==404
         assert client.post(f"/tasks/{run.run_id}/cancel").json()["cancel_requested"]

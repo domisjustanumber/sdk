@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 import takes
 from marks import read_number
-from takes import ENCODE_SKIP, GAP, MEDIA, OTHER_UUID, Built, Fit, Plan, group_times, jpeg, lose, player_times, strict, take, write
+from takes import ENCODE_SKIP, GAP, INFO, MEDIA, OTHER_UUID, Built, Fit, Plan, capture_info, device, group_times, jpeg, lose, player_times, strict, take, write
 
 from freemocap_sdk.media import FrameError, OpenError, Take, TakeCamera, open_take
 
@@ -644,26 +644,7 @@ def test_wrong_key_flags(opened: Open, fault: str) -> None:
 # ---------------------------------------------------------------- the camera label
 
 
-def capture_info(plan: Plan, devices: list[dict | None], **other: object) -> bytes:
-    origin = other.pop("key_origin", "provisional")
-    configs = {
-        cam.key: {"camera_label": cam.label, "user_name": None, "key_origin": origin, "device": device}
-        for cam, device in zip(plan.cameras, devices, strict=True) if device
-    }
-    info = {
-        "skellyspecs": "capture_info", "format_version": "2.0.0-alpha.1", "writer": "fixture 1.0.0", "take_uuid": plan.uuid,
-        "camera_configs": configs, "audio": None,
-    }
-    return json.dumps(info | other).encode()
-
-
-def device(index: object, name: object) -> dict:
-    empty = dict.fromkeys(("model", "vendor_id", "product_id", "serial", "port_path", "os_device_id"))
-    return empty | {"backend": "media_foundation", "os_index": index, "os_name": name}
-
-
 USB = [device(i, f"Cam {name}") for i, name in enumerate(("Zero", "One", "Two", "Three"))]
-INFO = f"{take().recording}_info.json"
 
 
 def test_label_from_the_capture_info(opened: Open) -> None:

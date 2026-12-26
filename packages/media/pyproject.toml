@@ -1,13 +1,13 @@
 [project]
 name = "freemocap-sdk-media"
 version = "0.1.0.dev0"
-description = "The FreeMoCap decoder for finished video files and recordings"
+description = "The FreeMoCap decoder and player server for finished video files and recordings"
 requires-python = ">=3.12"
 license = "AGPL-3.0-or-later"
-dependencies = ["av==19.0.2", "numpy==2.5.5"]
+dependencies = ["numpy==2.5.5"]
 
 [dependency-groups]
-dev = ["opencv-contrib-python==5.1.0.95", "psutil==7.2.2", "pytest==9.2.0"]
+dev = ["av==19.0.2", "httpx==0.28.1", "opencv-contrib-python==5.1.0.95", "psutil==7.2.2", "pytest==9.2.0"]
 
 [build-system]
 requires = ["hatchling>=1.27"]

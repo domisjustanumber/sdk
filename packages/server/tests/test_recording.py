@@ -68,7 +68,7 @@ def test_routes_pin_revision_and_serve_media_ranges(tmp_path):
     video.write_bytes(b'0123456789')
     app = create_app(title='recording test', allowed_origins=['http://localhost:5176'])
     app.include_router(create_recording_router(lambda id: RecordingResources(manifest, parquet, {'left.mp4': video})))
-    with TestClient(app) as client:
+    with TestClient(app, base_url='http://localhost') as client:
         bundle = client.get('/freemocap/recordings/recording/playback/bundle').json()
         url = bundle['videos']['sources']['synchronized']['videos'][0]['stream_url']
         response = client.get(url, headers={'Range': 'bytes=2-5'})

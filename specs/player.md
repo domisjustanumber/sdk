@@ -1,6 +1,7 @@
 # The player and the video decoder of the SDK
 
-Status: **approved by the owner on 2026-12-25.** This document is normative. The failing tests come next, then the code.
+Status: **approved by the owner on 2026-12-25.** The change of the server and the decoder to Rust [D 2026-12-26] (1, 3, 4.1, 4.8, 11 to 14) waits for approval. This document is normative.
+The failing tests come first, then the code.
 
 ## 1. What this spec gives
 
@@ -9,8 +10,8 @@ each video file that they open: to show it and to process it.
 
 | Part | Folder | Name | Needs |
 |---|---|---|---|
-| The decoder | `packages/media` | `freemocap-sdk-media`, import `freemocap_sdk.media` | PyAV, NumPy |
-| The player routes | `packages/server` | `freemocap_sdk.player` | the decoder, FastAPI |
+| The decoder | `packages/media` | `freemocap-sdk-media`, import `freemocap_sdk.media` | NumPy. Rust and FFmpeg are inside |
+| The player server | `packages/media` | the same package, import `freemocap_sdk.player` | nothing more |
 | The player | `packages/player` | `@freemocap/player` | no React, no dependency |
 | The ready component | `packages/player` | `@freemocap/player/react` | React as a peer dependency |
 
@@ -66,6 +67,10 @@ each video file that they open: to show it and to process it.
 Each program of FreeMoCap that reads a finished video file uses this package, for playback and for
 processing [D]. It imports no FastAPI, no OpenCV and no other FreeMoCap package. OpenCV stays in the
 apps for live cameras, boards and drawing.
+
+The package is written in Rust, with a thin Python layer that gives the interface of 3.2 [D 2026-12-26 for the server, A 21 for the decoder].
+The player server and the programs that process frames use the same reader and the same decoder in it. So there is one path for each file.
+This replaces PyAV [D 2026-12-25]. The tests still use PyAV, as a second program that checks the first.
 
 ### 3.2 The interface [A 2]
 
@@ -128,8 +133,8 @@ class AudioTrack:                      # section 9
 - **MED-4** `bgr()` and `rgb()` give the upright picture: the decoder applies the rotation of the file, or
   `display_rotation` of an own recording. A rotation that is no multiple of 90 is an error.
 - **MED-5** On 8-bit video, `bgr()` gives the same bytes as OpenCV 5 with FFmpeg gives for the same file.
-  Video of more than 8 bits becomes 8-bit, with no HDR mapping [D P17]. The conversion of PyAV needs `interpolation="BICUBIC"` for this:
-  its default differs for odd sizes and for 10 bits [M].
+  Video of more than 8 bits becomes 8-bit, with no HDR mapping [D P17]. FFmpeg's conversion needs the bicubic setting for this:
+  the bilinear one differs for odd sizes and for 10 bits [M]. A trial in Rust gave 200 of 200 frames equal to OpenCV [M 14.1].
 - **MED-6** A frame with the flag `missing` gives black pixels and `missing` true, also when its row has no block. A program that
   processes frames can leave it out, and its frame numbers do not move.
 
@@ -160,25 +165,36 @@ class AudioTrack:                      # section 9
 
 - **MED-13** `frames()` is at least as fast as OpenCV on the same machine and file, with 1, 6 and 12 files open
   at the same time, on H.264, HEVC and JPEG recordings at 1080p [D]. Today's reader gives 33 frames per second on one
-  1080p H.264 file, OpenCV 241, and PyAV with `thread_type="AUTO"` 280 [M: a check on the same machine, 2026-12-25].
+  1080p H.264 file and OpenCV 241 [M: a check on the same machine, 2026-12-25]. The trial in Rust, with another file: 638 against 368 with one file, 1,546 against 770 with 12 [M 14.1].
 - **MED-14** `threads=None` shares the processor between the open files of the process, so that 12 files do not
-  start 12 times the number of cores [A 4]. The colour conversion of PyAV starts its own threads, one set for each file, so its
-  `threads` gets a share too. With 12 files this gave 65 to 95 threads in place of 220, and more speed [M].
+  start 12 times the number of cores [A 4]. The colour conversion gets a share of the
+  same threads. In a trial with PyAV and 12 files, this gave 65 to 95 threads in place of 220, and more speed [M].
 - **MED-15** The peak memory with 12 files is at most 1.5 times that of OpenCV with the same files [A 5].
 - **MED-16** Decode works on the CPU. On the test machine it is 3 to 5 times faster than the graphics card
   [M]. If a later version uses the card, decode and encode are both on the card, or both on the CPU [D].
-- **MED-19** FFmpeg allocates the memory of each packet that the decoder makes: `av.Packet(size)`, then `update(data)`. `av.Packet(data)` uses
-  the memory of Python, which has no zero bytes after the end: MPEG-4 frames got wrong pixels in 40 of 40 runs. It can also wait for ever when a
-  decoder with threads is freed during its work [M].
+- **MED-19** Each packet that goes to FFmpeg has the zero bytes after its end that FFmpeg asks for. Without them, MPEG-4 frames got wrong pixels
+  in 40 of 40 runs of a trial [M].
+- **MED-20** Other Python threads go on while the package reads, decodes or converts.
+- **MED-21** An error inside the Rust code becomes a Python exception. It never ends the program.
 - **MED-17** `close()` frees the file at once, so that Windows can rename or delete it.
 
-## 4. The routes: `freemocap_sdk.player`
+### 3.7 How the package is built [A 22]
+
+- One wheel for each system serves each Python from 3.12: Windows x64, Linux x64 and macOS on Apple chips. FFmpeg is inside, so a user installs no FFmpeg and no Rust.
+- FFmpeg comes from the public builds that PyAV uses (`PyAV-Org/pyav-ffmpeg`), at one exact version with its checksum.
+- Who changes the Rust code needs Rust, the C++ tools of the system, and `libclang` for the build. Who only installs an app does not.
+- The part that reads, decodes and serves does not depend on Python. So a program with no Python, such as a hosted server, can use it later. This spec builds none.
+
+## 4. The server: `freemocap_sdk.player`
 
 ### 4.1 Mounting
 
-`create_player_router(resolve)` gives a FastAPI router [D Q1695, P21]. An app that needs `release` (SRV-13) makes `PlayerRoutes` itself. The app gives `resolve(recording_id)`. It returns
-the recording: a take folder, a v1 folder, or a list of video files, each with an optional offset and speed factor. An
-unknown ID gives `None`. The page never sends a path. The app decides which folders a user can open.
+The player server runs inside the app's process, on its own threads and its own port [A 23]. It replaces the FastAPI router [D Q1695, P21]. The reason: frames
+must not wait for the Python code of the app. In a trial, the app ran one busy Python loop while a page asked for 12 cameras at 60 frames per second (720 answers each second).
+The Python server gave 23 each second. The Rust server gave all 720, and 99 % of them within 0.7 ms [M 14.1].
+
+The app gives `resolve(recording_id)`. It returns the recording: a take folder, a v1 folder, or a list of video files, each with an optional offset and speed
+factor. An unknown ID gives `None`. The page never sends a path. The app decides which folders a user can open. The app tells its page the `url`.
 
 ```python
 @dataclass
@@ -190,13 +206,14 @@ class Source:                  # what resolve() returns
 class SourceFile:
     path: Path; label: str; offset_ns: int = 0; speed: float = 1.0
 
-player = PlayerRoutes(resolve)         # create_player_router(resolve) returns player.router
-player.router; player.release(recording_id); player.close()
+player = PlayerServer(resolve, host="127.0.0.1", port=0, allowed_origins=["http://localhost:5176"], allowed_hosts=None)
+player.url                             # for example http://127.0.0.1:50123; port 0 takes a free one
+player.release(recording_id); player.close()     # also a context manager
 ```
 
 ### 4.2 Addresses
 
-All are below the prefix that the app gives the router. `<file>` is the version ID of 4.3.
+All are below `url`. `<file>` is the version ID of 4.3.
 
 | Address | Answer |
 |---|---|
@@ -215,14 +232,17 @@ A converted picture is never larger than the source and never larger than 1920x1
 ### 4.3 Answers that never change
 
 - **SRV-1** `<file>` is made from the relative path, the size and the change time of the video and of its timing
-  file, and the version of the converter. When one changes, the ID changes [D P15]. It shows no path. The server makes the ID
-  when it answers the description. The server keeps the file ID of the disk and
+  file, their file IDs on the disk, the frame table that the server read, and the version of the converter. When one changes, the ID changes
+  [D P15]. The file ID covers a replacement with the same size and change time. The table covers a take that grows while the server reads it
+  [M: the server tests]. The ID shows no path. The server makes it when it answers the description, and it reads the size and the
+  change time before the content. It checks the files again at each request. The server keeps the file ID of the disk and
   the size. A file of an unfinished take with the same file ID on the disk that is not shorter is the same file: the server serves only the old size. Each other change,
-  and each `<file>` that the server does not know, gives `file_changed`.
+  and each `<file>` that the server does not know, gives `file_changed`. So does a recording for which the app now names another folder, from the next call of `resolve` (SRV-19).
+  An old address of a take that grew or finished keeps its frames and its times.
 - **SRV-2** The same address always gives the same bytes. It also does so when the server makes the answer again, or
   after a restart on the same machine. The answer has `Cache-Control: public, max-age=31536000, immutable`. So a
   cache such as Varnish can sit in front with no change of the player [D].
-- **SRV-3** The description has `Cache-Control: no-store`.
+- **SRV-3** The description and each error have `Cache-Control: no-store`.
 - **SRV-4** The page asks with `cache: 'no-store'`, unless the app sets `httpCache: true` (7.2): a JPEG recording gives about
   120 MB each second, and the browser would write it to its disk cache [A 6].
 
@@ -233,13 +253,16 @@ file, else `best_effort` [D Q1691]); the state and warnings of the take; and for
 (`jpeg`, `h264`, `converted`), upright size, rotation, colour range and matrix, nominal rate, offset, speed factor,
 start and end on the time line [D P22], audio tracks, sizes, state, reason, and the reason for `best_effort`.
 
+The start and the end are the lowest and the highest known time of the file. A file with no known time has the first time of the take for both.
+`sizes` of an own H.264 file holds `source` and the widths of 4.2 up to the first one that is at least the stored width. For JPEG it holds only `source`.
+
 A file that the server cannot open is in the list with its reason. The other files play. Appendix A gives the names.
 
 ### 4.5 The frame table
 
 One JSON for each file [D P19], with one list for each column: the time of each frame in nanoseconds, or null; the flags
 `missing` and `key`; and for segments, the first frame of each. The page finds each frame in it, and no number comes
-from a rate.
+from a rate. For JPEG, `key` is empty: the format has no key flag there.
 
 ### 4.6 Re-wrap
 
@@ -262,18 +285,25 @@ from a rate.
 - **SRV-12** While the page plays, the server works up to 90 frames ahead and stops there. It keeps finished
   segments in memory: at most 512 MB for all files together, the oldest go first [A 8].
 - **SRV-13** When nobody asked for a file for 10 seconds, the server closes it and stops its work. `release(recording_id)`
-  does so at once, for an app that wants to rename or delete the folder [A 9].
+  does so at once, for an app that wants to rename or delete the folder [A 9]. The 10 seconds count for each recording alone. An app can call
+  `release` on its event loop, and it comes back at once when no request runs. A request that runs at that time still gets its right answer.
 
 ### 4.8 Errors, load and safety
 
 - **SRV-14** An unknown recording or a changed file gives 404. A frame past the end gives 404. A frame that cannot be read
-  gives 422. Each of them has JSON with a `reason`: `unknown_recording`, `file_changed`, `out_of_range`, `missing` or `damaged`. A bad request never ends the server, and never hurts another file.
-- **SRV-15** The work of a request does not block the event loop. The live WebSocket of the app keeps running.
+  gives 422. Each of them has JSON with a `reason`: `unknown_recording`, `file_changed`, `out_of_range`, `missing` or `damaged`. A size or an address that the
+  file does not have is `out_of_range`. A recording whose folder is gone, or is no take, is `unknown_recording` at its description. A bad request never ends the server, and never hurts another file.
+  When `resolve` raises an error, the answer is 500 with the reason `app_error`, and the error goes to the Python log.
+- **SRV-15** The work of a request does not hold up the app: its event loop, its live WebSocket and its other Python threads go on.
+- **SRV-19** The server calls `resolve` at the first request for a recording, and keeps the result until `release` or until the 10 idle seconds of SRV-13 are over.
+  An app that takes a recording back, or gives its ID another folder, calls `release`. No other request calls Python: so the frames
+  go on while the Python code of the app is busy.
 - **SRV-16** A request that the page cancelled stops its work, or its result is kept for the next request.
 - **SRV-18** Between requests, the server holds a file open for at most the 10 seconds of SRV-13. On Windows, nobody can replace, rename
   or delete a file in that time [M: the review of this spec].
-- **SRV-17** `create_app` gets `allowed_hosts`: other host names get 400. The default is this computer only [D Q1705]. It
-  also gets an optional folder of built UI files, which it serves at its own address [D Q1705].
+- **SRV-17** `PlayerServer` and `create_app` get `allowed_hosts`: other host names get 400. The default is this computer only [D Q1705].
+  `PlayerServer` gives CORS permission only to the pages in `allowed_origins`. `create_app`
+  also gets an optional folder of built UI files, `ui_folder`, which it serves at `/` after the routes that `create_app` got [D Q1705].
 
 ## 5. Where it runs
 
@@ -499,7 +529,7 @@ in Firefox too, which the check of the study did not. A test never reads a tile 
 
 T-MED-1 to T-MED-9 and T-MED-12 run in CI on Windows, Ubuntu and macOS. T-MED-10 and T-MED-11 run by hand on a quiet machine.
 
-### 11.2 The routes
+### 11.2 The server
 
 | ID | Test | Pass |
 |---|---|---|
@@ -510,14 +540,15 @@ T-MED-1 to T-MED-9 and T-MED-12 run in CI on Windows, Ubuntu and macOS. T-MED-10
 | T-SRV-5 | Each address two times, in another order, and after a restart; the headers of each answer | The same bytes; SRV-2, SRV-3 |
 | T-SRV-6 | After `release()`: a file replaced, shorter or gone; a finished take whose file got longer. An unfinished take that grows, also after 10 s idle | A new ID, or 404 `file_changed` at the old address; never bytes of the new file. The growing take keeps its frame count |
 | T-SRV-7 | `..`, an absolute path, an encoded path, another recording's file ID | 404; no byte of another file |
-| T-SRV-8 | A wrong `Host`; a page of a foreign origin | 400; no CORS permission |
+| T-SRV-8 | A wrong `Host`; a page of a foreign origin; both for the player and for `create_app` | 400; no CORS permission |
 | T-SRV-9 | 12 files play while a WebSocket sends 30 messages each second; the page cancels half of its requests | No message more than 100 ms late; SRV-16 |
 | T-SRV-10 | Idle for 10 s; `release()` | The files can be renamed and deleted on Windows; no thread is left; the temporary audio files are gone |
 | T-SRV-11 | A play of 10 minutes of 12 converted files; then a page that stops asking | Kept segments at most 512 MB; no growth; the server works at most 90 frames ahead |
 | T-SRV-12 | The description and the table of G1, G19, a v1 folder and a mixed set | Appendix A: each name, type and value |
-| T-SRV-13 | A bad size, a frame past the end, a damaged frame, an unknown recording | The status and `reason` of SRV-14; the next good request works |
+| T-SRV-13 | A bad size, a frame past the end, a damaged frame, an unknown recording, an error in `resolve`, a recording that the app takes back | The status and `reason` of SRV-14; the next good request works |
 | T-SRV-14 | `create_app` with a UI folder | The UI at its address, no file outside it |
 | T-SRV-15 | Audio: each piece against the full decode of FFmpeg; a sound that starts before and after the video; two tracks; no track; `peaks.json` | AUD-1, AUD-2, AUD-7, AUD-8; joined pieces equal the full track |
+| T-SRV-16 | 12 files play while a thread of the app runs a Python loop with no pause | SRV-19: 600 answers in at most 5 s |
 
 ### 11.3 The player
 
@@ -561,7 +592,7 @@ T-PLY-1 to T-PLY-12 and T-PLY-15 to T-PLY-18 run in CI on Windows and Ubuntu wit
 The owner asked for one player that plays all three own formats, made in one go. That is step 1. Steps 2 and 3 are apart [A 19].
 
 1. **The three own formats.** The decoder package, the JPEG and re-wrap routes, the player and the ready component. This is the new player that the owner asked for,
-   built from the JPEG player. Done when these pass, each for own recordings: T-MED-1 to T-MED-8, T-MED-10 to T-MED-12, T-SRV-1, 2, 4 to 10 and 12 to 14, and T-PLY-1 to 4, 6 to 11, 13 and 16 to 18.
+   built from the JPEG player. Done when these pass, each for own recordings: T-MED-1 to T-MED-8, T-MED-10 to T-MED-12, T-SRV-1, 2, 4 to 10, 12 to 14 and 16, and T-PLY-1 to 4, 6 to 11, 13 and 16 to 18.
 2. **Other videos.** The converter, v1 recordings, the mixed time line and audio. Done when the rest of the tests passes, except T-MED-13.
 3. **The switch.** SkellyCam, then FreeMoCap, then SkellySync. Each one changes its players and all of its video file reading. Then the old players and readers go. T-MED-13 decides for FreeMoCap.
 
@@ -581,7 +612,10 @@ What the switch needs in each app:
 - The test pictures are easy to compress. Real footage can need more bytes and time.
 - Lockstep while the user drags (PLY-7) was never measured. In the study, each tile went alone to the newest target. With 12 files the drag can show fewer pictures.
 - Playback and recording at the same time share one processor. This spec does not limit it. The app decides.
-- PyAV's packages hold x264, which is GPL. The SDK is AGPL, so this fits, and the licence texts are open work.
+- The FFmpeg inside the package holds x264, which is GPL. The SDK is AGPL, so this fits. The licence texts of FFmpeg and of the Rust libraries are open work.
+- An app that installs the SDK from its source needs the Rust tools of 3.7. So the apps need finished wheels before the switch. Where they are published is open.
+- The trial in Rust ran on Windows only. Wheels for Linux and macOS are not tried yet [NV].
+- SkellyCam, SkellySync and FreeMoCap can hold two more copies of FFmpeg: that of OpenCV, and that of PyAV until the switch is complete. In the trial on Windows, all three worked in one program.
 - Numbers that the tests still give: the file counts for Firefox (section 10), and the memory limits of MED-15 and SRV-12.
 
 ## 14. Choices of the agent
@@ -605,6 +639,14 @@ What the switch needs in each app:
 | 18 | 10 ms for the waveform data | Enough for a waveform on a screen |
 | 19 | Other videos, v1 and sound come after the own formats | The apps can use the new player sooner |
 | 20 | A request fails after 10 s | Else one silent file holds all tiles for ever |
+| 21 | The decoder is in Rust too | The server must read the recordings, and must decode for PLY-1 and for other videos. With PyAV beside it, there would be two readers and two decoders for the same files |
+| 22 | One package for the decoder and the server; the FFmpeg builds of PyAV | FFmpeg is 24 MB in the package, and two packages would hold it twice. The server brings no Python web software now, which was the reason to keep them apart |
+| 23 | An own port inside the app's process | A route of the app's FastAPI server would wait for Python. A program of its own would need a second way to ask the app for a recording, and to start and stop it |
+
+### 14.1 The trial in Rust, 2026-12-26
+
+On the machine of 1.1. Throwaway code in Rust (PyO3, axum, FFmpeg 9.0.2) as a Python package, in one program with OpenCV and PyAV. The server gave stored JPEGs of 225 kB (1080p) over 6
+connections and had no checks of this spec. The test video for the decoder was made, 1080p H.264. The Python server for the comparison was the throwaway server that proves the tests.
 
 ## Appendix A. The JSON
 
@@ -632,7 +674,7 @@ interface Description {
     audio: { track: number; rate: number; channels: number; samples: number; pieces: number }[];
     state: string; reason: string | null; accuracyReason: string | null;
     deadFrom: number | null; damagedAt: number | null;
-    rows: number; missingRows: number; tornBytes: number; fit: string | null; warnings: string[];
+    rows: number; missingRows: number; tornBytes: number; fit: boolean; warnings: string[];
   }[];
 }
 interface FrameTable {                    // table.json: one entry for each frame in each list

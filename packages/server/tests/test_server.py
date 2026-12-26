@@ -29,10 +29,10 @@ def test_routes_lifecycle_binary_messages_and_heartbeat():
 
     app = create_app(title="Example", routers=[router], lifespan=lifespan,
                      allowed_origins=["http://localhost:5176"], websocket_handler=updates)
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://localhost") as client:
         assert events == ["start"]
         assert client.get("/example/state").json() == {"ready": True}
-        with client.websocket_connect("/websocket/connect") as ws:
+        with client.websocket_connect("ws://localhost/websocket/connect") as ws:
             assert cbor2.loads(ws.receive_bytes()) == {
                 "kind": "example_state", "version": 0, "timestamp": 2.5, "sequence": 3, "ready": True}
             ws.send_text("ping")
@@ -40,6 +40,6 @@ def test_routes_lifecycle_binary_messages_and_heartbeat():
             ws.send_json({"action": "inspect"})
             assert cbor2.loads(ws.receive_bytes())["command"] == {"action": "inspect"}
         with pytest.raises(WebSocketDisconnect):
-            with client.websocket_connect("/websocket/connect", headers={"origin": "http://unlisted"}):
+            with client.websocket_connect("ws://localhost/websocket/connect", headers={"origin": "http://unlisted"}):
                 pass
     assert events == ["start", "stop"]

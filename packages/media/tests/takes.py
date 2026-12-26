@@ -359,3 +359,24 @@ def unfinished() -> Plan:
     plan.cameras[3].rows = plan.cameras[3].rows[:110]
     plan.cameras[3].torn = "110,1110,3676"
     return plan
+
+
+INFO = f"{take().recording}_info.json"
+
+
+def capture_info(plan: Plan, devices: list[dict | None], **other: object) -> bytes:
+    origin = other.pop("key_origin", "provisional")
+    configs = {
+        cam.key: {"camera_label": cam.label, "user_name": None, "key_origin": origin, "device": device}
+        for cam, device in zip(plan.cameras, devices, strict=True) if device
+    }
+    info = {
+        "skellyspecs": "capture_info", "format_version": "2.0.0-alpha.1", "writer": "fixture 1.0.0", "take_uuid": plan.uuid,
+        "camera_configs": configs, "audio": None,
+    }
+    return json.dumps(info | other).encode()
+
+
+def device(index: object, name: object) -> dict:
+    empty = dict.fromkeys(("model", "vendor_id", "product_id", "serial", "port_path", "os_device_id"))
+    return empty | {"backend": "media_foundation", "os_index": index, "os_name": name}
