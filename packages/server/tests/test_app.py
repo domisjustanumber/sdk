@@ -1,4 +1,4 @@
-"""The host rule and the UI folder of `create_app`: SRV-17, with T-SRV-8 and T-SRV-14 of specs/player.md."""
+"""The host rule and the UI folder of `create_app`: APP-1 and APP-2 of specs/app-server.md."""
 
 from pathlib import Path
 from urllib.parse import quote
@@ -16,7 +16,7 @@ def assert_live(client: TestClient) -> None:
         assert socket.receive_text() == "pong"
 
 
-def test_srv_8_only_this_computer() -> None:
+def test_app_1_only_this_computer() -> None:
     router = APIRouter()
     router.add_api_route("/state", lambda: {"ready": True})
     with TestClient(create_app(title="test", routers=[router]), base_url="http://localhost") as client:
@@ -32,7 +32,7 @@ def test_srv_8_only_this_computer() -> None:
         assert client.get("/state", headers={"host": "evil.example"}).status_code == 400
 
 
-def test_srv_14_ui_folder(tmp_path: Path) -> None:
+def test_app_2_ui_folder(tmp_path: Path) -> None:
     ui = tmp_path / "ui"
     (ui / "assets").mkdir(parents=True)
     (ui / "index.html").write_text("<title>page</title>", encoding="utf-8")
