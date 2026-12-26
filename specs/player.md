@@ -80,11 +80,11 @@ class VideoFile:                       # one video file of any kind
     strict_times_ns: np.ndarray        # for processing: always going up (SFF-782); 0 where has_time is False
     times_known: bool                  # False: the times are estimated (3.4)
     key_frames: np.ndarray             # bool, one for each frame
-    def read(self, index: int) -> Frame                     # exactly this frame
+    def read(self, index: int) -> Frame                     # exactly this frame; IndexError outside the file
     def frames(self, start=0, stop=None, *, errors="raise") -> Iterator[Frame | None]  # in order, the fast path
     def close(self) -> None            # also a context manager
 
-class Frame:
+class Frame:                           # stays the same when the decoder goes on or the file is closed
     index: int
     time_ns: int | None
     missing: bool                      # a lost frame of an own recording: the picture is black
@@ -92,6 +92,7 @@ class Frame:
     def rgb(self) -> np.ndarray
 
 class FrameError(Exception):  index: int; reason: str
+class OpenError(Exception):  reason: str    # not_a_video, bad_rotation, not_a_take. No file: FileNotFoundError
 
 def open_take(folder) -> Take          # an own recording
 def open_v1(folder) -> Take            # a FreeMoCap v1 recording
@@ -99,10 +100,12 @@ class Take:
     cameras: list[TakeCamera]          # in the order of SFF-890
     frame_count: int                   # K (SFF-754, SFF-903)
     frame_times_ns: np.ndarray         # T_k of OLD 7.2 or of SFF-904
-    state, manifest, warnings          # as in OLD 4.4
+    state, manifest, unfinished, warnings   # as in OLD 4.4
+    def close(self) -> None            # also a context manager
 class TakeCamera(VideoFile):           # times, flags and byte positions come from the timing file
-    name, label, state, reason, warnings, dead_from, damaged_at, torn_bytes, fit   # as in OLD 4.4 and 6
-    missing: np.ndarray                # bool, one for each row
+    name, label, tile_label, state, reason, warnings, dead_from, damaged_at, torn_bytes, fit   # as in OLD 4.4 and 6
+    rows: int                          # the rows of the timing file; frame_count is the number of usable rows
+    missing: np.ndarray                # bool, one for each usable row
     def stored(self, row: int) -> bytes  # the bytes of the block, checked as in OLD 6.10
 
 class AudioTrack:                      # section 9
@@ -125,7 +128,8 @@ class AudioTrack:                      # section 9
 - **MED-4** `bgr()` and `rgb()` give the upright picture: the decoder applies the rotation of the file, or
   `display_rotation` of an own recording. A rotation that is no multiple of 90 is an error.
 - **MED-5** On 8-bit video, `bgr()` gives the same bytes as OpenCV 5 with FFmpeg gives for the same file.
-  Video of more than 8 bits becomes 8-bit, with no HDR mapping [D P17].
+  Video of more than 8 bits becomes 8-bit, with no HDR mapping [D P17]. The conversion of PyAV needs `interpolation="BICUBIC"` for this:
+  its default differs for odd sizes and for 10 bits [M].
 - **MED-6** A frame with the flag `missing` gives black pixels and `missing` true, also when its row has no block. A program that
   processes frames can leave it out, and its frame numbers do not move.
 
@@ -158,10 +162,14 @@ class AudioTrack:                      # section 9
   at the same time, on H.264, HEVC and JPEG recordings at 1080p [D]. Today's reader gives 33 frames per second on one
   1080p H.264 file, OpenCV 241, and PyAV with `thread_type="AUTO"` 280 [M: a check on the same machine, 2026-12-25].
 - **MED-14** `threads=None` shares the processor between the open files of the process, so that 12 files do not
-  start 12 times the number of cores [A 4].
+  start 12 times the number of cores [A 4]. The colour conversion of PyAV starts its own threads, one set for each file, so its
+  `threads` gets a share too. With 12 files this gave 65 to 95 threads in place of 220, and more speed [M].
 - **MED-15** The peak memory with 12 files is at most 1.5 times that of OpenCV with the same files [A 5].
 - **MED-16** Decode works on the CPU. On the test machine it is 3 to 5 times faster than the graphics card
   [M]. If a later version uses the card, decode and encode are both on the card, or both on the CPU [D].
+- **MED-19** FFmpeg allocates the memory of each packet that the decoder makes: `av.Packet(size)`, then `update(data)`. `av.Packet(data)` uses
+  the memory of Python, which has no zero bytes after the end: MPEG-4 frames got wrong pixels in 40 of 40 runs. It can also wait for ever when a
+  decoder with threads is freed during its work [M].
 - **MED-17** `close()` frees the file at once, so that Windows can rename or delete it.
 
 ## 4. The routes: `freemocap_sdk.player`
@@ -476,7 +484,7 @@ in Firefox too, which the check of the study did not. A test never reads a tile 
 | ID | Test | Pass |
 |---|---|---|
 | T-MED-1 | Pixels: H.264, HEVC, MPEG-4, VP9, AV1 and MJPEG, 8-bit, limited and full range; sizes with odd crops | Each frame equal to OpenCV, byte for byte |
-| T-MED-2 | 10-bit H.264 and HEVC, one with HDR marks | Equal to the FFmpeg program with the same conversion |
+| T-MED-2 | 10-bit H.264 and HEVC, one with HDR marks | Without HDR marks: each frame equal to OpenCV. HDR marks change no pixel, and flat areas follow the formula of BT.2020 within 3 levels: OpenCV makes HDR pictures too bright |
 | T-MED-3 | Counts and times: a late start, a variable rate, B-frames, an edit list, no times, equal times | The numbers that ffprobe gives for the frames; `times_known` false only for the last two; `strict_times_ns` always goes up |
 | T-MED-4 | Phone videos turned by 90, 180 and 270 | Upright, and the size is that of the upright picture |
 | T-MED-5 | Jumps: 500 random reads, each key frame and its neighbours, backward through the file | The bars give the asked number each time; the pixels equal those of `frames()` |
