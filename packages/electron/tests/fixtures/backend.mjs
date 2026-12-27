@@ -53,6 +53,14 @@ switch (mode) {
     break;
   }
   case 'slow-stop': ready(); idle(); onInput(() => setTimeout(() => process.exit(7), 1500)); break;
+  case 'leaves-helper': {
+    // Its helper process lives on and holds the output open.
+    const helper = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 20_000)'], { stdio: ['ignore', 'inherit', 'inherit'] });
+    console.log(`helper ${helper.pid}`);
+    ready();
+    setTimeout(() => process.exit(3), 200);
+    break;
+  }
   case 'dies': ready(); setTimeout(() => process.exit(3), 200); break;
   case 'command': ready(); idle(); onInput(line => process.exit(line === '{"command":"shutdown"}' ? 0 : 9)); break;
 }

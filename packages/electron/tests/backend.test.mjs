@@ -98,7 +98,7 @@ test('EL-1 more calls of start share one process', async () => {
 });
 
 test('EL-1 the arguments and the environment reach the backend as they are', async () => {
-  const args = ['a b', '%PATH%', 'x & echo y', '^', 'say "hi"', 'C:\\folder with space\\', ''];
+  const args = ['a b', '%PATH%', 'x & echo y', '^', 'say "hi"', 'a" & echo no & "b', '<|>()!;,=*?', '%FREEMOCAP_BACKEND_COMMAND%', 'C:\\folder with space\\', ''];
   const lines = [];
   const backend = new Backend(process.execPath, {
     args: ['-e', 'console.log(JSON.stringify([process.argv.slice(1), process.env.FIXTURE]))', '--', ...args],
@@ -130,6 +130,12 @@ test('EL-2 EL-6 an early end by a signal: the error names it', { skip: windows &
 
 test('EL-2 not ready in time: no process stays', async () => {
   const { backend, pid } = make('silent', { readyTimeoutMs: 1000, stopTimeoutMs: 100 });
+  await assert.rejects(backend.start(), /ready/i);
+  assert.equal(alive(pid('pid')), false);
+});
+
+test('EL-2 "never kill" does not count for a start that fails', async () => {
+  const { backend, pid } = make('silent', { readyTimeoutMs: 100, stopTimeoutMs: Infinity });
   await assert.rejects(backend.start(), /ready/i);
   assert.equal(alive(pid('pid')), false);
 });
@@ -211,6 +217,14 @@ test('EL-6 an end that the app did not ask for, and then a new start', async () 
   await backend.start();
   assert.notEqual(pid('pid'), first);
   await backend.stop();
+});
+
+test('EL-6 an end while a helper process holds the output open', async t => {
+  const { backend, exits, pid } = make('leaves-helper');
+  await backend.start();
+  t.after(() => { try { process.kill(pid('helper')); } catch { /* It ended already. */ } });
+  await until(() => exits.length === 1, 'the end was not told');
+  assert.deepEqual(exits, [{ code: 3, signal: null, requested: false }]);
 });
 
 test('EL-7 the backend stops by itself after a crash of the app', async t => {
