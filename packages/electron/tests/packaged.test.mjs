@@ -48,6 +48,8 @@ for (const [name, taskkill] of [['a normal close', []], ['a crash of the app', [
     }, 'the page did not reach the backend');
     assert.ok(running().includes('example-backend'), 'the backend runs from the folder of the app');
     execFileSync('taskkill', ['/PID', String(app.pid), ...taskkill]);
+    // First its `exit` event: the clean-up above must not kill an app that has ended.
+    await until(() => app.exitCode !== null || app.signalCode !== null, 'the app is still there');
     await until(() => running().length === 0, `still running: ${running()}`);
   });
 }

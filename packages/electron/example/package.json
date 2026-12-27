@@ -1,0 +1,16 @@
+{
+  "name": "freemocap-sdk-example",
+  "productName": "FreeMoCap SDK example",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The smallest desktop app of the FreeMoCap SDK",
+  "author": "FreeMoCap Foundation",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "main": "build/main/main.js",
+  "scripts": {
+    "dev": "vite",
+    "bundle": "uv run --project ../../server --frozen --group dev --extra bundle python -m freemocap_sdk.bundle --entrypoint backend/desktop_entry.py --name example-backend --output build/backend --work build/work --add-data ../page:ui",
+    "dist": "vite build && npm run bundle && electron-builder"
+  }
+}

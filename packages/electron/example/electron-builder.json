@@ -1,0 +1,13 @@
+{
+  "appId": "org.freemocap.sdk-example",
+  "electronVersion": "45.8.2",
+  "npmRebuild": false,
+  "directories": { "output": "dist" },
+  "files": ["build/main", "start.html", "start.js", { "from": "build/backend", "to": "." }],
+  "asarUnpack": ["**/example-backend/**"],
+  "artifactName": "${productName}_${version}_${arch}.${ext}",
+  "win": { "target": ["nsis", "zip"] },
+  "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true },
+  "mac": { "target": ["dmg", "zip"] },
+  "linux": { "target": ["AppImage", "deb"], "maintainer": "FreeMoCap Foundation" }
+}
