@@ -1,3 +1,4 @@
+import subprocess
 import sys
 import pytest
 from freemocap_sdk import bundle
@@ -24,3 +25,14 @@ def test_bundle_passes_explicit_resources_as_separate_arguments(tmp_path, monkey
     assert command[-1] == str(entry.resolve())
     assert kwargs == {"check": True}
     assert output.is_dir() and work.is_dir()
+
+
+def test_bundle_of_a_source_checkout_holds_the_whole_sdk(tmp_path, monkeypatch):
+    pytest.importorskip("PyInstaller", reason="needs the extra `bundle`")
+    entry = tmp_path / "backend.py"
+    entry.write_text("import freemocap_sdk.stream\nprint(freemocap_sdk.stream.__name__)", encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["bundle", "--entrypoint", str(entry), "--name", "backend",
+                                      "--output", str(tmp_path / "output"), "--work", str(tmp_path / "work")])
+    bundle.main()
+    program = tmp_path / "output" / "backend" / ("backend.exe" if sys.platform == "win32" else "backend")
+    assert subprocess.run([program], capture_output=True, text=True, check=True).stdout.strip() == "freemocap_sdk.stream"

@@ -1,4 +1,4 @@
-"""Freeze a backend directory for Tauri resources [@tauriResources2026; @pyinstallerModes2026]."""
+"""Freeze a backend directory for an Electron or Tauri app [@tauriResources2026; @pyinstallerModes2026]."""
 from __future__ import annotations
 
 import argparse
@@ -11,7 +11,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--entrypoint", type=Path, required=True)
     parser.add_argument("--name", required=True, help="Backend directory and executable name")
-    parser.add_argument("--output", type=Path, required=True, help="Ignored Tauri binaries directory")
+    parser.add_argument("--output", type=Path, required=True, help="Ignored directory for the frozen backend")
     parser.add_argument("--work", type=Path, required=True, help="Ignored build scratch directory")
     parser.add_argument("--collect-data", action="append", default=[], metavar="PACKAGE",
                         help="Include package data files; repeat for multiple packages")
@@ -28,6 +28,7 @@ def main() -> None:
                     "--name", args.name, "--distpath", str(args.output.resolve()),
                     "--workpath", str((args.work / "work").resolve()),
                     "--specpath", str(args.work.resolve()),
+                    "--additional-hooks-dir", str(Path(__file__).with_name("_pyinstaller")),
                     "--collect-submodules", "uvicorn", "--collect-submodules", "websockets",
                     # Preserve package-relative resources [@pyinstallerData2026].
                     *[arg for package in dict.fromkeys(["freemocap_sdk", *args.collect_data])
