@@ -47,6 +47,8 @@ def test_app_2_ui_folder(tmp_path: Path) -> None:
         assert client.get("/").headers["content-type"].startswith("text/html")
         assert client.get("/assets/app.js").text == "run()"
         assert "javascript" in client.get("/assets/app.js").headers["content-type"]
+        for address in ("/", "/assets/app.js"):
+            assert client.get(address).headers["cache-control"] == "no-cache", "after an update of the app, the old page must not stay"
         assert client.get("/state").json() == {"ready": True}, "the routes come before the UI"
         absolute = quote((tmp_path / "secret.txt").as_posix(), safe="")
         for address in ("none.js", "../secret.txt", "%2e%2e/secret.txt", "..%2fsecret.txt", "..%5csecret.txt", "assets/%2e%2e/%2e%2e/secret.txt", absolute):

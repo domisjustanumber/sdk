@@ -1,0 +1,39 @@
+{
+  "name": "@freemocap/electron",
+  "version": "0.1.0-dev.0",
+  "private": true,
+  "description": "Owned backend lifecycle and safe windows for FreeMoCap Electron applications",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./preload": "./dist/preload.cjs"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test tests/backend.test.mjs tests/electron.test.mjs",
+    "test:packaged": "node --test tests/packaged.test.mjs"
+  },
+  "peerDependencies": {
+    "electron": ">=45"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vite-plugin-electron": "1.2.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
