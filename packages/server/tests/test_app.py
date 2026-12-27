@@ -1,5 +1,6 @@
 """The host rule and the UI folder of `create_app`: APP-1 and APP-2 of specs/app-server.md."""
 
+import mimetypes
 from pathlib import Path
 from urllib.parse import quote
 
@@ -33,6 +34,7 @@ def test_app_1_only_this_computer() -> None:
 
 
 def test_app_2_ui_folder(tmp_path: Path) -> None:
+    mimetypes.add_type("text/plain", ".js")  # As a program that changed the Windows registry.
     ui = tmp_path / "ui"
     (ui / "assets").mkdir(parents=True)
     (ui / "index.html").write_text("<title>page</title>", encoding="utf-8")

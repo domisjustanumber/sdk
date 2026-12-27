@@ -80,7 +80,7 @@ So an app in development can start `python desktop_entry.py` from a virtual envi
 
 These two rules are in `run_desktop_server(app, port=...)`, so Tauri apps get them too. `port=0`, the default, stays as it is: any free port, always an own server.
 
-- **EL-17 Port.** With a `port`, the server takes that one, or else the next free one of the 50 from there. A restart gets the same port again.
+- **EL-17 Port.** With a `port`, the server takes that one, or else the next free one of the 50 from there, or else any free one. A restart gets the same port again.
   A browser keeps the settings of a page for each address with its port, so a new port at each start would lose them. Each app chooses its own number.
 - **EL-18 The same app runs already.** When the server on a taken port has the same title and version, no second server starts. The ready line gives the address of the one that runs.
   The stop of this app leaves that server as it is. When that server ends, the program that used it ends too, with an error code, and the start screen shows.
