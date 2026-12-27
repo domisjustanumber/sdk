@@ -9,9 +9,9 @@ for key, body in entries:
     keys.add(key)
     for field in ("title", "url", "urldate", "review", "claim"):
         assert re.search(rf"\b{field}\s*=\s*\{{[^}}]+\}}", body), f"Missing {field}: {key}"
-for folder in (root / "packages/server/freemocap_sdk", root / "packages/desktop"):
+for folder in (root / "packages/server/freemocap_sdk", root / "packages/desktop", root / "packages/electron/src", root / "specs"):
     for path in folder.rglob("*"):
-        if "target" in path.parts or path.suffix not in (".py", ".rs", ".md"):
+        if "target" in path.parts or path.suffix not in (".py", ".rs", ".ts", ".cts", ".md"):
             continue
         for citation in re.findall(r"\[@[^\]]+\]", path.read_text(encoding="utf-8")):
             for key in re.findall(r"@([A-Za-z][A-Za-z0-9]+)", citation):
